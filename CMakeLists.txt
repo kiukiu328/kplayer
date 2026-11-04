@@ -98,6 +98,8 @@ set(KPLAYER_SOURCES
     src/playback/MpvOpenGL.h
     src/playback/MpvPreview.h
     src/playback/MpvPreview.cpp
+    src/playback/PreviewCache.h
+    src/playback/PreviewCache.cpp
     src/playback/PlaylistModel.h
     src/playback/PlaylistModel.cpp
     src/playback/PlaylistCollection.h

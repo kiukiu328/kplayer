@@ -1,5 +1,6 @@
 #include "MpvVideo.h"
 #include "MpvPreview.h"
+#include "PreviewCache.h"
 #include "MpvErrors.h"
 #include "PlaylistModel.h"
 #include "PlaylistCollection.h"
@@ -52,6 +53,7 @@
 #include <QTimer>
 #include <QQuickItemGrabResult>
 #include <QPointer>
+#include <QPainter>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -94,7 +96,7 @@ class PlayerTests : public QObject
         return QUrl::fromLocalFile(path);
     }
 
-    static QUrl makeVideo(const QString &path, bool reversed = false)
+    static QUrl makeVideo(const QString &path, bool reversed = false, int seconds = 30)
     {
         // Raw Y4M needs no external encoder and provides seekable, distinguishable frames.
         QFile file(path);
@@ -102,8 +104,8 @@ class PlayerTests : public QObject
             return {};
         file.write("YUV4MPEG2 W64 H36 F1:1 Ip A1:1 C420jpeg\n");
         const QByteArray chroma(64 * 36 / 4, char(128));
-        for (int frame = 0; frame < 30; ++frame) {
-            const bool bright = (frame >= 15) != reversed;
+        for (int frame = 0; frame < seconds; ++frame) {
+            const bool bright = (frame >= seconds / 2) != reversed;
             file.write("FRAME\n");
             file.write(QByteArray(64 * 36, bright ? char(220) : char(32)));
             file.write(chroma);
@@ -5747,6 +5749,65 @@ private slots:
         QCOMPARE(requests.count(), 0);
     }
 
+    void previewCachePreloadsMinutesAndClearsStaleFrames()
+    {
+        QTemporaryDir directory;
+        const QUrl first = makeVideo(directory.filePath("minutes.y4m"), false, 150);
+        const QUrl second = makeVideo(directory.filePath("reversed.y4m"), true, 150);
+        PreviewCache cache;
+        cache.setWidth(216);
+        cache.setHeight(122);
+        cache.setSource(first);
+        cache.setDuration(150);
+        cache.setPreloadEnabled(true);
+        // No window or hover is needed to populate 0:00, 1:00 and 2:00.
+        QTRY_COMPARE_WITH_TIMEOUT(cache.frameCount(), 3, 15000);
+        QVERIFY(cache.available());
+        auto brightnessAt = [&cache](double seconds) {
+            cache.setPosition(seconds);
+            QImage image(216, 122, QImage::Format_RGB32);
+            image.fill(Qt::magenta);
+            QPainter painter(&image);
+            cache.paint(&painter);
+            return qGray(image.pixel(108, 61));
+        };
+        QVERIFY(brightnessAt(0) < 80);
+        QVERIFY(brightnessAt(80) < 80); // Nearest minute is 1:00, before the bright half.
+        QVERIFY(brightnessAt(110) > 160);
+        QVERIFY(brightnessAt(150) > 160); // Endpoint uses the final cached minute.
+
+        cache.setSource(second);
+        QCOMPARE(cache.frameCount(), 0);
+        QVERIFY(!cache.available());
+        QTRY_COMPARE_WITH_TIMEOUT(cache.frameCount(), 3, 15000);
+        QVERIFY(brightnessAt(0) > 160);
+        QVERIFY(brightnessAt(110) < 80);
+
+        cache.setPreloadEnabled(false);
+        QCOMPARE(cache.frameCount(), 0);
+        QVERIFY(!cache.available());
+        QTest::qWait(150);
+        QCOMPARE(cache.frameCount(), 0);
+
+        // Cancel a worker after it starts; queued captures must not repopulate a reset cache.
+        cache.setPreloadEnabled(true);
+        QTRY_VERIFY(cache.frameCount() > 0);
+        cache.setSource(first);
+        cache.setSource(second);
+        cache.setPreloadEnabled(false);
+        QTest::qWait(150);
+        QCOMPARE(cache.frameCount(), 0);
+        QVERIFY(!cache.available());
+
+        cache.setDuration(30);
+        cache.setSource(makeVideo(directory.filePath("short.y4m")));
+        cache.setPreloadEnabled(true);
+        QTRY_COMPARE_WITH_TIMEOUT(cache.frameCount(), 1, 15000);
+        cache.setSource({});
+        QVERIFY(!cache.available());
+        QCOMPARE(cache.frameCount(), 0);
+    }
+
     void timelinePreviewCanBeDisabled()
     {
         QTemporaryDir directory;
@@ -5761,7 +5822,8 @@ private slots:
         auto *seek = findItem(window->contentItem(), "positionSlider");
         auto *preview = window->findChild<MpvPreview *>();
         auto *preferences = window->findChild<QObject *>("playbackPreferences");
-        QVERIFY(video && seek && preview && preferences);
+        auto *cache = window->findChild<PreviewCache *>();
+        QVERIFY(video && seek && preview && preferences && cache);
         video->play();
         QTRY_VERIFY(video->mediaLoaded() && video->seekable());
         video->togglePause();
@@ -5770,6 +5832,8 @@ private slots:
         QVERIFY(preferences->setProperty("previewEnabled", false));
         QTRY_VERIFY(!seek->property("previewVisible").toBool());
         QTRY_VERIFY(!preview->active());
+        QVERIFY(!cache->preloadEnabled());
+        QCOMPARE(cache->frameCount(), 0);
         const QPoint point = seek->mapToScene({seek->width() * 0.25, seek->height() / 2}).toPoint();
         QTest::mouseMove(window, point, 20);
         QVERIFY(!preview->active());
@@ -5781,6 +5845,7 @@ private slots:
         QVERIFY(preferences->setProperty("previewEnabled", true));
         QTRY_VERIFY(seek->property("previewVisible").toBool());
         QTRY_VERIFY(preview->active());
+        QTRY_COMPARE_WITH_TIMEOUT(cache->frameCount(), 1, 10000);
     }
 
     void fullscreenTimelinePreviewShowsHoveredFrame()
@@ -5845,7 +5910,8 @@ private slots:
         auto *playlist = window->findChild<PlaylistModel *>();
         auto *seek = item("positionSlider");
         auto *preview = qobject_cast<MpvPreview *>(item("previewVideo"));
-        QVERIFY(video && playlist && seek && preview);
+        auto *cache = qobject_cast<PreviewCache *>(item("previewCache"));
+        QVERIFY(video && playlist && seek && preview && cache);
         QCOMPARE(playlist->appendUrls({second}), 1);
         auto *handle = seek->property("handle").value<QQuickItem *>();
         QVERIFY(handle);
@@ -5862,6 +5928,8 @@ private slots:
         video->seek(3);
         QTRY_VERIFY(qAbs(video->position() - 3) < 0.1);
         const double pausedPosition = video->position();
+        QTRY_COMPARE_WITH_TIMEOUT(cache->frameCount(), 1, 10000);
+        QVERIFY(cache->available());
         QSignalSpy seekRequests(item("playbackBar"), SIGNAL(seekRequested(double)));
         QVERIFY(seekRequests.isValid());
 
@@ -5878,7 +5946,16 @@ private slots:
         QVERIFY(!video->playing());
 
         hoverAt(0.8);
+        // Hold the exact decoder inactive so the loading state is observable
+        // even on fast machines. The preloaded 0:00 frame is dark; 0:24 is bright.
+        preview->setActive(false);
+        QVERIFY(!preview->ready());
+        QVERIFY(cache->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(previewBrightness(window, cache) >= 0
+                                && previewBrightness(window, cache) < 80, 10000);
+        preview->setActive(true);
         QTRY_VERIFY_WITH_TIMEOUT(preview->ready(), 10000);
+        QVERIFY(!cache->isVisible());
         QVERIFY(qAbs(preview->position() - 24) < 0.15);
         QTRY_VERIFY_WITH_TIMEOUT(previewBrightness(window, preview) > 160, 10000);
         QCOMPARE(seekRequests.count(), 0);

@@ -126,7 +126,17 @@ Rectangle {
                 height: previewVideo.height
                 visible: !previewVideo.ready
                 color: Theme.videoBackground
+                PreviewCache {
+                    id: previewCache
+                    objectName: "previewCache"
+                    anchors.fill: parent
+                    source: root.mediaSource
+                    duration: root.duration
+                    position: positionSlider.previewTime
+                    preloadEnabled: root.previewEnabled && root.seekable && root.duration > 0
+                }
                 Text {
+                    visible: !previewCache.available
                     anchors.centerIn: parent
                     width: parent.width - 16
                     horizontalAlignment: Text.AlignHCenter

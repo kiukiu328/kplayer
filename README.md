@@ -29,7 +29,8 @@ native Windows build, runtime deployment, and Windows file associations.
 - **Keep awake:** inhibit automatic sleep and display idle behavior while playing
   on Linux and Windows; release the request when paused, stopped, or closed.
 - **Timeline previews:** hover or drag to preview a frame without interrupting
-  the current playback.
+  the current playback. Frames preloaded at one-minute intervals appear while
+  the exact hovered frame is loading.
 - **Playlists and favorites:** drag and drop files or folders, search and reorder
   the queue, sort the full queue or only selected tracks, save the current queue
   as a named playlist, and save favorite files or URLs.
@@ -323,7 +324,11 @@ The interface is written in QML, with C++ handling playback and desktop integrat
 | `packaging/` | Linux and Windows packaging resources |
 
 KPlayer uses Qt Quick's OpenGL backend to render libmpv video. Timeline previews
-use a separate silent libmpv instance.
+use a separate silent libmpv instance. A background decoder captures thumbnails
+at 0:00, 1:00, 2:00, and so on, even before the timeline is hovered. The nearest
+cached thumbnail fills the loading state until the exact frame is ready. This
+in-memory cache is limited to 64 MiB of compressed images for the current video;
+switching videos or disabling timeline previews clears it and cancels preloading.
 
 ### Tests
 
