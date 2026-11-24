@@ -75,7 +75,7 @@ PlayerMenu {
     PlayerMenuSeparator {}
     PlayerMenu {
         objectName: "subtitlePreferenceMenu"
-        title: qsTr("選擇字幕依據")
+        title: qsTr("字幕備援選擇")
         enabled: root.player.mediaLoaded
 
         PlayerMenuItem {

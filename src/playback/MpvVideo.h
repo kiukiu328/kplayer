@@ -197,6 +197,7 @@ signals:
     void endOfFile();
 
 private:
+    QVariantMap playerPreferences() const;
     void savePreferences();
     void applySubtitlePreference();
     void processEvents();
@@ -268,7 +269,7 @@ private:
     QString m_captureDirectory;
     QUrl m_captureFile;
     bool m_persistent = false;
-    bool m_restoringPreferences = false;
+    QVariantMap m_savedPreferences;
     QString m_defaultSubtitleRules;
     int m_defaultSubtitleTrack = 0;
     QString m_defaultSubtitleTrackName;

@@ -1268,6 +1268,11 @@ private slots:
         QVERIFY(video && dialog);
         video->setDefaultSubtitleRules("tracknum:2");
         dialog->setProperty("currentPage", 2);
+        // Saving as soon as the dialog opens must use the initialized draft.
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(video->defaultSubtitleRules(), QStringLiteral("tracknum:2"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         auto *settings = findItem(window->contentItem(), "subtitleSettings");
@@ -1703,9 +1708,15 @@ private slots:
         list->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_Down);
         QTRY_COMPARE(settings->property("selectedId").toString(), QStringLiteral("searchPlaylist"));
+        // Page selection and keyboard focus can precede the list's first layout.
+        QSignalSpy layoutFrames(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QTRY_VERIFY(!layoutFrames.isEmpty());
+        QTRY_VERIFY(list->height() > 0 && list->property("contentHeight").toReal() > list->height());
         const qreal searchY = search->mapToScene({}).y();
         QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
-        QTRY_VERIFY(list->property("contentY").toReal() > 0);
+        QTRY_VERIFY(list->property("atYEnd").toBool());
+        QVERIFY(list->property("contentY").toReal() > list->property("originY").toReal());
         QCOMPARE(search->mapToScene({}).y(), searchY);
         int audioIndex = -1;
         const QVariantList categories = settings->property("categories").toList();
@@ -2141,6 +2152,36 @@ private slots:
         QVERIFY(!QFileInfo(blocker.fileName() + "/nested").exists());
     }
 
+    void simultaneousPlayersPreserveIndependentPreferenceChanges()
+    {
+        const QString rules = QStringLiteral("language:zh-hant\nsubtrackname:English");
+        {
+            MpvVideo older;
+            MpvVideo newer;
+            older.setPersistent(true);
+            newer.setPersistent(true);
+            newer.setDefaultSubtitleRules(rules);
+            newer.setSubtitleFontSize(35);
+            newer.setSpeed(1.5);
+            older.setVolume(42);
+            older.setSubtitlePosition(75); // Shares a change signal with the font size.
+        }
+        MpvVideo restored;
+        restored.setPersistent(true);
+        QCOMPARE(restored.defaultSubtitleRules(), rules);
+        QCOMPARE(restored.subtitleFontSize(), 35);
+        QCOMPARE(restored.subtitlePosition(), 75);
+        QCOMPARE(restored.volume(), 42.0);
+        restored.toggleSpeed();
+        QCOMPARE(restored.speed(), 1.5);
+
+        MpvVideo editor;
+        editor.setPersistent(true);
+        editor.setDefaultSubtitleRules({});
+        restored.setVolume(80);
+        QCOMPARE(QSettings().value("subtitles/defaultRules").toString(), QString{});
+    }
+
     void playerPreferencesSurviveRestart()
     {
         {
@@ -2318,6 +2359,10 @@ private slots:
         QTRY_COMPARE(video->subtitleTrack(), japanese);
         video->setDefaultSubtitleRules("language:en\nsubtrackname:Japanese");
         QTRY_COMPARE(video->subtitleTrack(), english);
+        auto *languageFallback = subtitleMenu->findChild<QObject *>("subtitlePreferenceLanguageMenuItem");
+        QVERIFY(languageFallback && languageFallback->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(languageFallback, "triggered"));
+        QVERIFY(video->defaultSubtitleLanguage().contains(QStringLiteral("eng")));
         QCOMPARE(QSettings().value("subtitles/defaultRules").toString(), QStringLiteral("language:en\nsubtrackname:Japanese"));
         video->stop();
         video->play();
@@ -2915,16 +2960,22 @@ private slots:
         auto *trackNumberPreference = menu->findChild<QObject *>("subtitlePreferenceTrackNumberMenuItem");
         auto *automaticPreference = menu->findChild<QObject *>("subtitlePreferenceAutomaticMenuItem");
         QVERIFY(trackNamePreference && trackNumberPreference && automaticPreference);
+        const QString rules = QStringLiteral("subtrackname:Commentary\ntracknum:%1").arg(secondId);
+        video->setDefaultSubtitleRules(rules);
+        QTRY_COMPARE(video->subtitleTrack(), secondId);
         QVERIFY(trackNamePreference->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(trackNamePreference, "triggered"));
+        QCOMPARE(video->defaultSubtitleRules(), rules);
         QTRY_COMPARE(video->defaultSubtitleTrackName(), QStringLiteral("中文.srt"));
         QCOMPARE(video->defaultSubtitleTrack(), 0);
         QCOMPARE(video->defaultSubtitleLanguage(), QString{});
         QVERIFY(QMetaObject::invokeMethod(trackNumberPreference, "triggered"));
+        QCOMPARE(video->defaultSubtitleRules(), rules);
         QTRY_COMPARE(video->defaultSubtitleTrack(), secondId);
         QCOMPARE(video->defaultSubtitleTrackName(), QString{});
         QCOMPARE(video->defaultSubtitleLanguage(), QString{});
         QVERIFY(QMetaObject::invokeMethod(automaticPreference, "triggered"));
+        QCOMPARE(QSettings().value("subtitles/defaultRules").toString(), rules);
         QTRY_COMPARE(video->defaultSubtitleTrack(), 0);
         QCOMPARE(video->defaultSubtitleTrackName(), QString{});
         QCOMPARE(video->defaultSubtitleLanguage(), QString{});

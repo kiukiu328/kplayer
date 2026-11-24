@@ -35,7 +35,6 @@ Dialog {
                            (parent.width - width) / 2 + dragOffset.x))
     y: Math.max(0, Math.min(parent.height - height,
                            (parent.height - height) / 2 + dragOffset.y))
-    onAboutToShow: dragOffset = Qt.point(0, 0)
     readonly property var pageTitles: [qsTr("一般"), qsTr("播放"), qsTr("字幕"), qsTr("Shortcuts")]
     readonly property var pageDescriptions: [
         qsTr("Choose your language and where captured frames are saved."),
@@ -59,7 +58,8 @@ Dialog {
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.chromeBackground
 
-    onOpened: {
+    onAboutToShow: {
+        dragOffset = Qt.point(0, 0)
         speedLimit.value = Math.round(maximumSpeed * 10)
         customSpeed.value = Math.round(playbackSpeed * 10)
         seekPreview.checked = previewEnabled
@@ -70,6 +70,8 @@ Dialog {
         shortcutSettings.reset()
         const view = settingsScroll.contentItem as Flickable
         view.contentY = 0
+    }
+    onOpened: {
         if (pendingSubtitleTrack) {
             subtitleSettings.addCurrentRule(pendingRuleKind, pendingSubtitleTrack)
             pendingSubtitleTrack = null

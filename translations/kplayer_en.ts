@@ -475,20 +475,20 @@
         </message>
         <message>
             <location filename="../qml/Main.qml" line="31" />
-            <source>已加入預設字幕語言：%1</source>
-            <translation>Added to default subtitle languages: %1</translation>
+            <source>已加入備援字幕語言：%1</source>
+            <translation>Added to fallback subtitle languages: %1</translation>
         </message>
         <message>
-            <source>已設定預設字幕軌編號：%1</source>
-            <translation>Default subtitle track number set: %1</translation>
+            <source>已設定備援字幕軌編號：%1</source>
+            <translation>Fallback subtitle track number set: %1</translation>
         </message>
         <message>
-            <source>已設定預設字幕軌名稱：%1</source>
-            <translation>Default subtitle track name set: %1</translation>
+            <source>已設定備援字幕軌名稱：%1</source>
+            <translation>Fallback subtitle track name set: %1</translation>
         </message>
         <message>
-            <source>字幕選擇方式：自動</source>
-            <translation>Subtitle selection: Automatic</translation>
+            <source>字幕備援選擇：自動</source>
+            <translation>Subtitle fallback: Automatic</translation>
         </message>
         <message>
             <location filename="../qml/Main.qml" line="48" />
@@ -1136,8 +1136,8 @@ Double click to play</translation>
             <translation>No subtitles</translation>
         </message>
         <message>
-            <source>選擇字幕依據</source>
-            <translation>Choose subtitles by</translation>
+            <source>字幕備援選擇</source>
+            <translation>Subtitle fallback</translation>
         </message>
         <message>
             <source>自動</source>

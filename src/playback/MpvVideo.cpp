@@ -251,10 +251,8 @@ void MpvVideo::setPersistent(bool persistent)
 {
     if (m_persistent == persistent)
         return;
-    m_persistent = persistent;
     if (persistent) {
-        m_restoringPreferences = true;
-        const QSettings settings;
+        QSettings settings;
         for (const auto &[key, name] : savedPlayerProperties) {
             if (settings.contains(key))
                 setProperty(name, settings.value(key));
@@ -262,21 +260,43 @@ void MpvVideo::setPersistent(bool persistent)
         const double last = settings.value("playback/lastSpeed", m_lastSpeed).toDouble();
         if (std::isfinite(last))
             m_lastSpeed = std::clamp(last, 0.2, m_maximumSpeed);
-        m_restoringPreferences = false;
+        // Each new player starts at 1x. Older releases saved the active speed too.
+        if (settings.contains("playback/speed"))
+            settings.remove("playback/speed");
+        m_savedPreferences = playerPreferences();
     }
+    m_persistent = persistent;
     emit persistentChanged();
+}
+
+QVariantMap MpvVideo::playerPreferences() const
+{
+    QVariantMap values;
+    for (const auto &[key, name] : savedPlayerProperties)
+        values.insert(QString::fromLatin1(key), property(name));
+    values.insert(QStringLiteral("playback/lastSpeed"), m_lastSpeed);
+    return values;
 }
 
 void MpvVideo::savePreferences()
 {
-    if (!m_persistent || m_restoringPreferences)
+    if (!m_persistent)
+        return;
+    // Only write local edits. Another player may have saved newer values for
+    // other keys, including properties that share the same change signal.
+    const QVariantMap values = playerPreferences();
+    if (values == m_savedPreferences)
         return;
     QSettings settings;
-    for (const auto &[key, name] : savedPlayerProperties)
-        settings.setValue(key, property(name));
-    // Each new player starts at 1x; only Z's remembered speed is durable.
-    settings.remove("playback/speed");
-    settings.setValue("playback/lastSpeed", m_lastSpeed);
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+        if (it.value() != m_savedPreferences.value(it.key()))
+            settings.setValue(it.key(), it.value());
+    }
+    settings.sync();
+    if (settings.status() == QSettings::NoError)
+        m_savedPreferences = values;
+    else
+        qWarning() << "Could not save player preferences to" << settings.fileName();
 }
 
 MpvVideo::MpvVideo(QQuickItem *parent)

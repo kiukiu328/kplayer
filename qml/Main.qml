@@ -23,7 +23,6 @@ Window {
     }
 
     function preferSubtitleLanguage(language: string) {
-        videoStage.defaultSubtitleRules = ""
         videoStage.defaultSubtitleTrackName = ""
         videoStage.defaultSubtitleTrack = 0
         const codes = videoStage.defaultSubtitleLanguage.toLowerCase().split(",")
@@ -31,31 +30,28 @@ Window {
         if (!codes.includes(language))
             codes.push(language)
         videoStage.defaultSubtitleLanguage = codes.join(",")
-        videoStage.showHint(qsTr("已加入預設字幕語言：%1").arg(language))
+        videoStage.showHint(qsTr("已加入備援字幕語言：%1").arg(language))
     }
 
     function preferSubtitleTrack(track: int) {
-        videoStage.defaultSubtitleRules = ""
         videoStage.defaultSubtitleLanguage = ""
         videoStage.defaultSubtitleTrackName = ""
         videoStage.defaultSubtitleTrack = track
-        videoStage.showHint(qsTr("已設定預設字幕軌編號：%1").arg(track))
+        videoStage.showHint(qsTr("已設定備援字幕軌編號：%1").arg(track))
     }
 
     function preferSubtitleTrackName(name: string) {
-        videoStage.defaultSubtitleRules = ""
         videoStage.defaultSubtitleLanguage = ""
         videoStage.defaultSubtitleTrack = 0
         videoStage.defaultSubtitleTrackName = name
-        videoStage.showHint(qsTr("已設定預設字幕軌名稱：%1").arg(name))
+        videoStage.showHint(qsTr("已設定備援字幕軌名稱：%1").arg(name))
     }
 
-    function clearSubtitlePreference() {
-        videoStage.defaultSubtitleRules = ""
+    function clearSubtitleFallback() {
         videoStage.defaultSubtitleLanguage = ""
         videoStage.defaultSubtitleTrack = 0
         videoStage.defaultSubtitleTrackName = ""
-        videoStage.showHint(qsTr("字幕選擇方式：自動"))
+        videoStage.showHint(qsTr("字幕備援選擇：自動"))
     }
     function addCurrentSubtitleRule(kind: string) {
         appMenu.dismiss()
@@ -489,7 +485,7 @@ Window {
         onPreferLanguageRequested: (language) => window.preferSubtitleLanguage(language)
         onPreferTrackNumberRequested: (track) => window.preferSubtitleTrack(track)
         onPreferTrackNameRequested: (name) => window.preferSubtitleTrackName(name)
-        onAutomaticPreferenceRequested: window.clearSubtitlePreference()
+        onAutomaticPreferenceRequested: window.clearSubtitleFallback()
         parent: window.contentItem
         player: videoStage
         onAddRequested: window.openSubtitles()
@@ -569,7 +565,7 @@ Window {
         onPreferSubtitleLanguageRequested: (language) => window.preferSubtitleLanguage(language)
         onPreferSubtitleTrackNumberRequested: (track) => window.preferSubtitleTrack(track)
         onPreferSubtitleTrackNameRequested: (name) => window.preferSubtitleTrackName(name)
-        onAutomaticSubtitlePreferenceRequested: window.clearSubtitlePreference()
+        onAutomaticSubtitlePreferenceRequested: window.clearSubtitleFallback()
         id: appMenu
         parent: window.contentItem
         openAction: openMediaAction
