@@ -313,7 +313,7 @@ MpvVideo::MpvVideo(QQuickItem *parent)
              std::pair{"background", "color"},
              std::pair{"background-color", "#101010"},
              std::pair{"osd-level", "0"},
-             std::pair{"sub-ass-override", "scale"},
+             std::pair{"sub-ass-override", "no"},
              std::pair{"sub-font", "Segoe UI"},
              std::pair{"sub-font-size", "18"},
              // Explicit pitch correction replaces mpv's automatic filter, whose default
@@ -1005,7 +1005,7 @@ void MpvVideo::setDefaultSubtitleTrackName(const QString &name)
 void MpvVideo::setSubtitleStyleOverride(bool enabled)
 {
     if (m_subtitleStyleOverride == enabled
-        || !setControlProperty("sub-ass-override", enabled ? "strip" : "scale"))
+        || !setControlProperty("sub-ass-override", enabled ? "strip" : "no"))
         return;
     m_subtitleStyleOverride = enabled;
     // Changing ASS mode rebuilds the decoder. Reselect the stream so its current

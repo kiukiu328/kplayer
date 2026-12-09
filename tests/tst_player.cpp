@@ -2601,18 +2601,21 @@ private slots:
         }
     }
 
+    void subtitleStyleChangesRenderedAss_data()
+    {
+        QTest::addColumn<bool>("embedded");
+        QTest::newRow("external") << false;
+        QTest::newRow("embedded") << true;
+    }
+
     void subtitleStyleChangesRenderedAss()
     {
+        QFETCH(bool, embedded);
         const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
         if (ffmpeg.isEmpty())
             QSKIP("ffmpeg is needed to create the subtitle rendering fixture");
         QTemporaryDir directory;
         const QString media = directory.filePath("black.mkv");
-        QProcess encoder;
-        encoder.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i",
-            "color=c=black:s=640x360:r=1:d=30", "-c:v", "ffv1", media});
-        QVERIFY(encoder.waitForFinished(10000));
-        QCOMPARE(encoder.exitCode(), 0);
         QFile subtitle(directory.filePath("styled.ass"));
         QVERIFY(subtitle.open(QIODevice::WriteOnly));
         subtitle.write(
@@ -2626,6 +2629,13 @@ private slots:
             "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
             "Dialogue: 0,0:00:00.00,0:00:29.00,Default,,0,0,0,,Subtitle rendering\n");
         subtitle.close();
+        QStringList inputs{"-v", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=1:d=30"};
+        if (embedded)
+            inputs << "-i" << subtitle.fileName() << "-c:s" << "copy";
+        QProcess encoder;
+        encoder.start(ffmpeg, inputs << "-c:v" << "ffv1" << media);
+        QVERIFY(encoder.waitForFinished(10000));
+        QCOMPARE(encoder.exitCode(), 0);
         QQmlApplicationEngine engine;
         // Match the video aspect ratio: video-only captures exclude subtitles in window margins.
         QQmlComponent component(&engine);
@@ -2643,11 +2653,15 @@ private slots:
         QVERIFY(exposeWindow(window));
         auto *video = window->findChild<MpvVideo *>();
         QVERIFY(video);
+        video->setSubtitlePosition(85);
         video->setSource(QUrl::fromLocalFile(media));
         video->play();
         QTRY_VERIFY(video->mediaLoaded());
         video->togglePause();
-        QVERIFY(video->addSubtitle(QUrl::fromLocalFile(subtitle.fileName())));
+        if (embedded)
+            video->setDefaultSubtitleTrack(1);
+        else
+            QVERIFY(video->addSubtitle(QUrl::fromLocalFile(subtitle.fileName())));
         QTRY_VERIFY(video->subtitleTrack() > 0);
         video->seek(2);
         QTRY_VERIFY(video->position() >= 1.9);
@@ -2674,6 +2688,8 @@ private slots:
         QTRY_COMPARE(captures.count(), 1);
         const QRect authored = textBounds(original);
         QVERIFY(!authored.isEmpty());
+        // The ASS script places the cue ten pixels from the bottom of the 360p frame.
+        QVERIFY2(authored.bottom() > 335, qPrintable(QString::number(authored.bottom())));
         video->setSubtitleStyleOverride(true);
         QTest::qWait(200);
         const QString enlarged = capture("enlarged");
@@ -2702,6 +2718,11 @@ private slots:
         const QString restored = capture("restored");
         QTRY_COMPARE(captures.count(), 5);
         QCOMPARE(textBounds(restored), repositioned);
+        video->setSubtitleStyleOverride(false);
+        QTest::qWait(200);
+        const QString authoredAgain = capture("authored-again");
+        QTRY_COMPARE(captures.count(), 6);
+        QCOMPARE(QImage(authoredAgain), QImage(original));
         QCOMPARE(video->errorString(), QString{});
     }
 

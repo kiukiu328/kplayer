@@ -280,10 +280,10 @@ such as `zh,en` specify priority; leave them blank for automatic selection.
 Saving applies the preference to the current video and future files. Manual
 selections in the subtitle menu affect only the current file.
 
-Subtitle font, size, position, and alignment controls also apply to styled ASS
-subtitles by default, replacing their authored formatting with the player style.
-Disable **Apply font and alignment to styled ASS subtitles**
-to preserve their authored styles. Bitmap subtitles retain their original font.
+Styled ASS subtitles use their authored appearance and placement by default.
+To apply KPlayer's subtitle font, size, position, and alignment, enable
+**Advanced Settings → Subtitles → Override ASS subtitle styles** and save.
+Bitmap subtitles retain their original font.
 
 ### Saved preferences
 
